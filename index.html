@@ -447,7 +447,7 @@
         if (tag === "A") {
           const href = node.getAttribute("href") || "";
           if (/^https?:\/\/[^\s"'<>]+$/i.test(href)) {
-            return '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + content + '</a>';
+            return '<a class="event-text-link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + content + '</a>';
           }
           return content;
         }
