@@ -1,0 +1,787 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: Arial, sans-serif;
+      color: #333;
+      background: #fff;
+    }
+
+    #calendar {
+      width: 100%;
+      max-width: 1100px;
+      margin: auto;
+    }
+
+    h2 {
+      color: #245b91;
+      margin: 0 0 18px;
+      font-size: 24px;
+    }
+
+    .filter-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 15px;
+      padding: 10px 12px;
+      background: #f2f4f6;
+      border-radius: 5px;
+    }
+
+    .filter-container label {
+      font-size: 13px;
+      font-weight: bold;
+      color: #444;
+    }
+
+    #monthFilter {
+      flex: 1;
+      max-width: 240px;
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      color: #333;
+      font-size: 13px;
+    }
+
+    .month-heading {
+      background: #25282c;
+      color: #fff;
+      padding: 14px 15px;
+      margin-top: 20px;
+      font-weight: bold;
+      font-size: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .event-row {
+      background: #25282c;
+      border-bottom: 1px solid #444;
+    }
+
+    /* Mehrtägige Veranstaltungen hervorheben */
+    .event-row.multi-day-event,
+    .mobile-event.multi-day-event {
+      border-left: 5px solid #e0a33a;
+    }
+
+    .multi-day-badge {
+      display: inline-block;
+      vertical-align: middle;
+      margin: 0 0 5px 7px;
+      padding: 3px 7px;
+      border-radius: 3px;
+      background: #345b9b;
+      color: #fff;
+      font-size: 9px;
+      font-weight: bold;
+      letter-spacing: .3px;
+    }
+
+    .date-range {
+      display: block;
+      color: #7da9ef;
+      font-size: 22px;
+      font-weight: bold;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+
+    .date-range-months {
+      display: block;
+      margin-top: 3px;
+      color: #aaa;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
+    .date-cell {
+      width: 75px;
+      padding: 10px 5px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .date-day {
+      display: block;
+      font-size: 27px;
+      font-weight: bold;
+      color: #7da9ef;
+    }
+
+    .date-month {
+      font-size: 12px;
+      color: #aaa;
+    }
+
+    .image-cell {
+      width: 120px;
+      padding: 10px 5px;
+    }
+
+    .event-image {
+      width: 100px;
+      height: 70px;
+      object-fit: cover;
+      display: block;
+      border-radius: 4px;
+    }
+
+    .info-cell {
+      padding: 10px;
+      vertical-align: middle;
+    }
+
+    .event-title {
+      display: block;
+      color: #7da9ef;
+      font-size: 15px;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
+    .event-detail {
+      display: block;
+      color: #bbb;
+      font-size: 13px;
+      margin-top: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .event-description {
+      display: block;
+      color: #ddd;
+      font-size: 13px;
+      line-height: 1.6;
+      margin-top: 9px;
+      overflow-wrap: anywhere;
+    }
+
+    .event-description p {
+      margin: 5px 0;
+    }
+
+    .event-description ul,
+    .event-description ol {
+      margin: 5px 0;
+      padding-left: 22px;
+    }
+
+    .event-description a {
+      color: #8dbaff;
+      text-decoration: underline;
+    }
+
+    .event-description a:hover {
+      color: #fff;
+    }
+
+    .button-cell {
+      width: 165px;
+      padding: 10px 5px;
+      text-align: center;
+    }
+
+    .info-button {
+      display: inline-block;
+      background: #345b9b;
+      color: #fff !important;
+      padding: 6px 9px;
+      margin: 2px;
+      border-radius: 3px;
+      font-size: 11px;
+      text-decoration: none !important;
+      white-space: normal;
+      line-height: 1.2;
+    }
+
+    .info-button:hover {
+      background: #244578;
+    }
+
+    .no-link {
+      color: #aaa;
+      font-size: 12px;
+    }
+
+    #status {
+      padding: 15px;
+      color: #666;
+    }
+
+    .error {
+      color: #b42318 !important;
+    }
+
+    .mobile-event {
+      display: none;
+    }
+
+    /* Smartphone-Darstellung */
+    @media(max-width: 650px) {
+
+      body {
+        padding: 5px;
+      }
+
+      h2 {
+        font-size: 21px;
+        line-height: 1.3;
+        margin-bottom: 15px;
+      }
+
+      .filter-container {
+        padding: 9px;
+        gap: 8px;
+      }
+
+      .filter-container label {
+        font-size: 12px;
+      }
+
+      #monthFilter {
+        max-width: none;
+        min-width: 0;
+        font-size: 12px;
+        padding: 8px;
+      }
+
+      .month-heading {
+        font-size: 17px;
+        padding: 13px;
+        margin-top: 16px;
+      }
+
+      .desktop-event {
+        display: none;
+      }
+
+      .mobile-event {
+        display: block;
+        background: #303438;
+        color: #fff;
+        padding: 13px;
+        margin-bottom: 9px;
+        border-bottom: 1px solid #444;
+      }
+
+      .mobile-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .mobile-date {
+        width: 58px;
+        flex: 0 0 58px;
+        text-align: center;
+      }
+
+      .mobile-date .date-day {
+        font-size: 27px;
+      }
+
+      .mobile-date .date-range {
+        font-size: 19px;
+      }
+
+      .mobile-date .date-range-months {
+        font-size: 9px;
+      }
+
+      .mobile-image {
+        width: 82px;
+        height: 70px;
+        flex: 0 0 82px;
+        object-fit: cover;
+        border-radius: 4px;
+      }
+
+      .mobile-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .mobile-info .event-title {
+        font-size: 15px;
+        line-height: 1.3;
+        margin-bottom: 7px;
+        overflow-wrap: anywhere;
+      }
+
+      .mobile-info .event-detail {
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .mobile-extra {
+        margin: 12px 0 0 60px;
+        padding-top: 9px;
+        border-top: 1px solid #484b4f;
+      }
+
+      .mobile-extra .event-detail {
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .mobile-extra .event-description {
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .mobile-button-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        justify-content: flex-end;
+        margin-top: 12px;
+      }
+
+      .mobile-button-row .info-button {
+        font-size: 10px;
+        padding: 6px 8px;
+        margin: 2px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="calendar">
+
+    <h2>OL-Termine 2027</h2>
+
+    <div id="status">
+      Kalendertermine werden geladen ...
+    </div>
+
+    <div class="filter-container">
+      <label for="monthFilter">📅 Monat:</label>
+
+      <select id="monthFilter" onchange="applyMonthFilter()">
+        <option value="all">Alle Monate</option>
+      </select>
+    </div>
+
+    <div id="events"></div>
+
+  </div>
+
+  <script>
+    /************************************************************
+     * KONFIGURATION
+     * Den Google-API-Schlüssel hier lokal eintragen.
+     ************************************************************/
+    const API_KEY = AIzaSyCPmok5YgsC7uWcyQen-Mz0SbB-1lfhUPE;
+    const CALENDAR_ID =
+      "7b14285a40cdf1eb2863c8d5a3183d0b6c14ee453aeaec4187f819c9248a88ff@group.calendar.google.com";
+    const TIME_ZONE = "Europe/Berlin";
+
+    const DEFAULT_IMAGE =
+      "https://silvasweden.com/cdn/shop/files/tove-alexandersson-first-to-the-checkpoint_7b29ca49-7eb1-402f-ac8c-b789575984d3.jpg?v=1673521882&width=1500";
+
+    let allEvents = [];
+
+    function escapeHtml(value) {
+      return String(value || "").replace(/[&<>"']/g, function (c) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;"
+        }[c];
+      });
+    }
+
+    function formatDescription(value) {
+      const source = String(value || "");
+      if (!source.trim()) return "";
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(source, "text/html");
+      const allowedTags = ["A", "BR", "B", "STRONG", "I", "EM", "U", "P", "DIV", "UL", "OL", "LI"];
+
+      function cleanNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return escapeHtml(node.nodeValue).replace(/\r\n|\r|\n/g, "<br>");
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return "";
+
+        const tag = node.tagName.toUpperCase();
+        if (!allowedTags.includes(tag)) {
+          return Array.from(node.childNodes).map(cleanNode).join("");
+        }
+
+        const content = Array.from(node.childNodes).map(cleanNode).join("");
+        if (tag === "A") {
+          const href = node.getAttribute("href") || "";
+          if (/^https?:\/\/[^\s"'<>]+$/i.test(href)) {
+            return '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + content + '</a>';
+          }
+          return content;
+        }
+        if (tag === "BR") return "<br>";
+        return "<" + tag.toLowerCase() + ">" + content + "</" + tag.toLowerCase() + ">";
+      }
+
+      return Array.from(doc.body.childNodes).map(cleanNode).join("");
+    }
+
+    function isCoordinates(value) {
+      return /^-?\d{1,2}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(String(value || "").trim());
+    }
+
+    function dateParts(dateValue) {
+      const date = new Date(dateValue);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: TIME_ZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(date);
+      const values = {};
+      parts.forEach(part => { values[part.type] = part.value; });
+      return {
+        date: values.year + "-" + values.month + "-" + values.day,
+        day: values.day,
+        month: new Intl.DateTimeFormat("de-DE", { timeZone: TIME_ZONE, month: "short" }).format(date).toUpperCase(),
+        label: values.day + "." + values.month + "." + values.year
+      };
+    }
+
+    function dateOnlyParts(dateString) {
+      const parts = String(dateString || "").split("-");
+      const year = Number(parts[0]);
+      const month = Number(parts[1]);
+      const day = Number(parts[2]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      const previousDay = new Date(date.getTime() - 86400000);
+      const endDay = String(previousDay.getUTCDate()).padStart(2, "0");
+      const endMonthNumber = String(previousDay.getUTCMonth() + 1).padStart(2, "0");
+      const endYear = previousDay.getUTCFullYear();
+      return {
+        start: {
+          date: dateString,
+          day: String(day).padStart(2, "0"),
+          month: new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(date).toUpperCase(),
+          label: String(day).padStart(2, "0") + "." + String(month).padStart(2, "0") + "." + year
+        },
+        previousEnd: {
+          date: endYear + "-" + endMonthNumber + "-" + endDay,
+          day: endDay,
+          month: new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(previousDay).toUpperCase(),
+          label: endDay + "." + endMonthNumber + "." + endYear
+        }
+      };
+    }
+
+    function extractEventImage(originalDescription) {
+      let description = String(originalDescription || "");
+      let imageUrl = "";
+
+      const markerIndex = description.search(/\[BILD\]/i);
+      if (markerIndex !== -1) {
+        const afterMarker = description.substring(markerIndex);
+        const anchorMatch = afterMarker.match(/<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[\s\S]*?<\/a>/i);
+        const plainMatch = afterMarker.match(/\[BILD\]\s*(https?:\/\/[^\s<>"']+)/i);
+        if (anchorMatch) imageUrl = anchorMatch[1].trim();
+        else if (plainMatch) imageUrl = plainMatch[1].replace(/[),.;]+$/, "").trim();
+
+        // Zuerst einen umschließenden HTML-Absatz entfernen.
+        description = description.replace(/<p\b[^>]*>[\s\S]*?\[BILD\][\s\S]*?<\/p>/i, "");
+
+        // Danach eine reine Markerzeile entfernen.
+        description = description.replace(/(?:^|\r?\n)[^\r\n]*\[BILD\][^\r\n]*(?=\r?\n|$)/gi, "\n");
+
+        // Fallback für Beschreibungen ohne Zeilenumbrüche: nur Marker und Bild-URL entfernen.
+        description = description.replace(/\[BILD\]\s*https?:\/\/[^\s<>"']+/i, "");
+      }
+
+      return { imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "", description: description.trim() };
+    }
+
+    function extractTenderLink(description) {
+      const linkMatch = String(description || "").match(/<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+      const urlMatch = String(description || "").match(/https?:\/\/[^\s<>"']+/i);
+      return {
+        url: linkMatch ? linkMatch[1] : (urlMatch ? urlMatch[0].replace(/[),.;]+$/, "") : ""),
+        label: linkMatch ? stripHtml(linkMatch[2]) : "Ausschreibung"
+      };
+    }
+
+    function stripHtml(value) {
+      return String(value || "")
+        .replace(/<br\s*\/?>/gi, " ")
+        .replace(/<\/p>/gi, " ")
+        .replace(/<\/div>/gi, " ")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .replace(/&#039;/g, "'")
+        .replace(/&apos;/g, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function normalizeGoogleEvent(item) {
+      if (!item || !item.start || !item.end) return null;
+
+      const allDay = Boolean(item.start.date);
+      let startParts;
+      let endParts;
+      let time = "";
+
+      if (allDay) {
+        const startAndEnd = dateOnlyParts(item.start.date);
+        const endAndEnd = dateOnlyParts(item.end.date);
+        startParts = startAndEnd.start;
+        // Google Calendar API liefert das Enddatum ganztägiger Termine exklusiv.
+        const endExclusive = new Date(item.end.date + "T00:00:00Z");
+        const lastIncluded = new Date(endExclusive.getTime() - 86400000);
+        const endDateString = lastIncluded.toISOString().slice(0, 10);
+        endParts = dateOnlyParts(endDateString).start;
+      } else {
+        const startDate = new Date(item.start.dateTime);
+        const endDate = new Date(new Date(item.end.dateTime).getTime() - 1);
+        startParts = dateParts(startDate);
+        endParts = dateParts(endDate);
+        time = new Intl.DateTimeFormat("de-DE", {
+          timeZone: TIME_ZONE,
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23"
+        }).format(startDate);
+      }
+
+      const imageData = extractEventImage(item.description || "");
+      const tender = extractTenderLink(imageData.description);
+
+      return {
+        title: item.summary || "Ohne Titel",
+        date: startParts.date,
+        endDate: endParts.date,
+        dateLabel: startParts.label,
+        endDateLabel: endParts.label,
+        day: startParts.day,
+        month: startParts.month,
+        endDay: endParts.day,
+        endMonth: endParts.month,
+        multiDay: startParts.date !== endParts.date,
+        time: time,
+        location: item.location || "",
+        description: imageData.description,
+        imageUrl: imageData.imageUrl,
+        tenderLink: tender.url,
+        tenderLabel: tender.label,
+        calendarLink: item.htmlLink || "",
+        allDay: allDay
+      };
+    }
+
+    function buildMonthFilter(events) {
+      const filter = document.getElementById("monthFilter");
+      const months = {};
+      events.forEach(event => {
+        if (!event.date) return;
+        const key = event.date.substring(0, 7);
+        if (!months[key]) {
+          const date = new Date(event.date + "T12:00:00");
+          months[key] = date.toLocaleDateString("de-DE", { month: "long" });
+        }
+      });
+
+      filter.innerHTML = '<option value="all">Alle Monate</option>';
+      Object.keys(months).sort().forEach(key => {
+        const option = document.createElement("option");
+        option.value = key;
+        option.textContent = months[key];
+        filter.appendChild(option);
+      });
+    }
+
+    function applyMonthFilter() {
+      const selectedMonth = document.getElementById("monthFilter").value;
+      const filteredEvents = selectedMonth === "all"
+        ? allEvents
+        : allEvents.filter(event => event.date.substring(0, 7) === selectedMonth);
+      renderEventList(filteredEvents);
+    }
+
+    function renderEventList(events) {
+      const container = document.getElementById("events");
+      if (!events || events.length === 0) {
+        container.innerHTML = '<div id="status">Für diesen Monat sind keine OL-Termine eingetragen.</div>';
+        return;
+      }
+
+      let html = "";
+      let currentMonth = "";
+      let rowNumber = 0;
+
+      events.forEach(event => {
+        const monthKey = event.date.substring(0, 7);
+        if (monthKey !== currentMonth) {
+          currentMonth = monthKey;
+          const monthDate = new Date(event.date + "T12:00:00");
+          const monthLabel = monthDate.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+          html += '<div class="month-heading">' + escapeHtml(monthLabel) + '</div>';
+        }
+
+        rowNumber++;
+        const title = escapeHtml(event.title);
+        const day = escapeHtml(event.day);
+        const month = escapeHtml(event.month);
+        const endDay = escapeHtml(event.endDay || event.day);
+        const endMonth = escapeHtml(event.endMonth || event.month);
+        const isMultiDay = event.multiDay === true;
+
+        const dateRangeHtml = isMultiDay
+          ? '<span class="date-range">' + day + '–' + endDay + '</span>' +
+            '<span class="date-range-months">' + (month === endMonth ? month : month + ' – ' + endMonth) + '</span>'
+          : '<span class="date-day">' + day + '</span><span class="date-month">' + month + '</span>';
+
+        const multiDayBadge = isMultiDay ? '<span class="multi-day-badge">MEHRTÄGIG</span>' : '';
+        const location = escapeHtml(event.location);
+        const time = escapeHtml(event.time);
+        const eventImageUrl = /^https?:\/\//i.test(String(event.imageUrl || ""))
+          ? escapeHtml(event.imageUrl)
+          : DEFAULT_IMAGE;
+        const description = formatDescription(event.description);
+        const locationLabel = isCoordinates(event.location) ? "📍 GPS: " : "📍 ";
+        const locationHtml = location
+          ? '<span class="event-detail">' + locationLabel + location + '</span>' : '';
+        const timeHtml = time ? '<span class="event-detail">🕙 ' + time + ' Uhr</span>' : '';
+        const descriptionHtml = description
+          ? '<div class="event-description">' + description + '</div>' : '';
+        const calendarButton = event.calendarLink
+          ? '<a class="info-button" href="' + escapeHtml(event.calendarLink) + '" target="_blank" rel="noopener">Termin öffnen / merken</a>' : '';
+        const tenderButton = event.tenderLink
+          ? '<a class="info-button" href="' + escapeHtml(event.tenderLink) + '" target="_blank" rel="noopener">' + escapeHtml(event.tenderLabel || "Ausschreibung") + '</a>' : '';
+        const buttons = calendarButton + tenderButton;
+        const backgroundColor = rowNumber % 2 === 0 ? "#303438" : "#25282c";
+
+        html +=
+          '<table class="desktop-event"><tr class="event-row' + (isMultiDay ? ' multi-day-event' : '') + '" style="background:' + backgroundColor + '">' +
+            '<td class="date-cell">' + dateRangeHtml + '</td>' +
+            '<td class="image-cell"><img class="event-image" src="' + eventImageUrl + '" alt="Orientierungslauf"></td>' +
+            '<td class="info-cell"><strong class="event-title">' + title + '</strong>' + multiDayBadge + locationHtml + timeHtml + descriptionHtml + '</td>' +
+            '<td class="button-cell">' + (buttons || '<span class="no-link">Keine weiteren Links</span>') + '</td>' +
+          '</tr></table>';
+
+        html +=
+          '<div class="mobile-event' + (isMultiDay ? ' multi-day-event' : '') + '" style="background:' + backgroundColor + '">' +
+            '<div class="mobile-top">' +
+              '<div class="mobile-date">' + dateRangeHtml + '</div>' +
+              '<img class="mobile-image" src="' + eventImageUrl + '" alt="Orientierungslauf">' +
+              '<div class="mobile-info"><strong class="event-title">' + title + '</strong>' + multiDayBadge + locationHtml + timeHtml + '</div>' +
+            '</div>' +
+            (descriptionHtml ? '<div class="mobile-extra">' + descriptionHtml + '</div>' : '') +
+            (buttons ? '<div class="mobile-button-row">' + buttons + '</div>' : '') +
+          '</div>';
+      });
+
+      container.innerHTML = html;
+    }
+
+    function renderEvents(events) {
+      const status = document.getElementById("status");
+      if (!Array.isArray(events)) throw new Error("Die Kalenderdaten sind keine gültige Liste.");
+
+      allEvents = events.filter(event => {
+        const title = String(event.title || "");
+        if (/ferien[\s-]*ol/i.test(title)) return true;
+        return !/ferien|unterrichtsfreie\s+tage|schulfreie\s+tage/i.test(title);
+      });
+
+      allEvents.sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      buildMonthFilter(allEvents);
+      status.style.display = "none";
+      applyMonthFilter();
+    }
+
+    async function fetchCalendarEvents() {
+      if (!API_KEY || API_KEY === "HIER_DEINEN_GOOGLE_API_SCHLUESSEL_EINTRAGEN") {
+        throw new Error("Bitte zuerst den Google-API-Schlüssel oben im Script eintragen.");
+      }
+
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setMonth(end.getMonth() + 18);
+
+      let pageToken = "";
+      const items = [];
+      do {
+        const params = new URLSearchParams({
+          key: API_KEY,
+          timeMin: start.toISOString(),
+          timeMax: end.toISOString(),
+          maxResults: "2500",
+          singleEvents: "true",
+          orderBy: "startTime"
+        });
+        if (pageToken) params.set("pageToken", pageToken);
+
+        const endpoint = "https://www.googleapis.com/calendar/v3/calendars/" +
+          encodeURIComponent(CALENDAR_ID) + "/events?" + params.toString();
+        const response = await fetch(endpoint);
+        const data = await response.json();
+
+        if (!response.ok) {
+          const message = data && data.error && data.error.message
+            ? data.error.message
+            : "HTTP-Fehler " + response.status;
+          throw new Error("Google Calendar API: " + message);
+        }
+
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken || "";
+      } while (pageToken);
+
+      return items.map(normalizeGoogleEvent).filter(Boolean);
+    }
+
+    async function loadCalendar() {
+      const status = document.getElementById("status");
+      try {
+        status.style.display = "block";
+        status.className = "";
+        status.textContent = "Kalendertermine werden geladen ...";
+        const events = await fetchCalendarEvents();
+        console.log("Kalenderdaten erhalten:", events);
+        renderEvents(events);
+      } catch (error) {
+        status.style.display = "block";
+        status.className = "error";
+        status.textContent = "Fehler beim Laden: " + error.message;
+        console.error("OL-Kalenderfehler:", error);
+      }
+    }
+
+    loadCalendar();
+  </script>
+
+</body>
+</html>
