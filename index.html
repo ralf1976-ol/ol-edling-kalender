@@ -500,50 +500,47 @@
       let description = String(originalDescription || "");
       let imageUrl = "";
 
-      // Den Bildlink direkt hinter [BILD] erkennen – als HTML-Link
-      // oder als normale URL. Der übrige Beschreibungstext bleibt erhalten.
-      const markerIndex = description.search(/\[BILD\]/i);
+      // Nur die Zeile mit [BILD] entfernen. Andere Texte und Links,
+      // auch innerhalb desselben HTML-Absatzes, bleiben erhalten.
+      const markerRegex = /\[BILD\]/i;
+      const markerMatch = markerRegex.exec(description);
 
-      if (markerIndex !== -1) {
+      if (markerMatch) {
+        const markerIndex = markerMatch.index;
         const afterMarker = description.substring(markerIndex);
 
-        const anchorMatch = afterMarker.match(
-          /^\[BILD\]\s*(?:<br\s*\/?>\s*)*<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[\s\S]*?<\/a>/i
-        );
+        // Die Bildzeile endet am nächsten HTML-Zeilen-/Absatzende
+        // oder an einem normalen Zeilenumbruch.
+        const lineEndMatch = /<br\s*\/?>|<\/p\s*>|<\/div\s*>|\r?\n/i.exec(afterMarker);
+        const lineEndIndex = lineEndMatch ? lineEndMatch.index : afterMarker.length;
+        const imageLine = afterMarker.substring(0, lineEndIndex);
 
-        const plainMatch = afterMarker.match(
-          /^\[BILD\]\s*(?:<br\s*\/?>\s*)*(https?:\/\/[^\s<>"']+)/i
-        );
+        // Bildadresse kann als anklickbarer HTML-Link oder als Klartext vorliegen.
+        const anchorMatch = imageLine.match(/<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>/i);
+        const plainMatch = imageLine.match(/https?:\/\/[^\s<>"']+/i);
 
         if (anchorMatch) {
           imageUrl = anchorMatch[1].trim();
-          description = description.replace(
-            /\[BILD\]\s*(?:<br\s*\/?>\s*)*<a\b[^>]*href=["']https?:\/\/[^"']+["'][^>]*>[\s\S]*?<\/a>/i,
-            ""
-          );
         } else if (plainMatch) {
-          imageUrl = plainMatch[1].replace(/[),.;]+$/, "").trim();
-          description = description.replace(
-            /\[BILD\]\s*(?:<br\s*\/?>\s*)*https?:\/\/[^\s<>"']+/i,
-            ""
-          );
-        } else {
-          // Falls nach [BILD] kein gültiger Link folgt, nur den Marker entfernen.
-          description = description.replace(/\[BILD\]/i, "");
+          imageUrl = plainMatch[0].replace(/[),.;]+$/, "").trim();
         }
 
-        // Leere Absätze und überzählige Zeilenumbrüche bereinigen,
-        // ohne Text oder andere Links zu löschen.
-        description = description
-          .replace(/<p\b[^>]*>\s*<\/p>/gi, "")
-          .replace(/<div\b[^>]*>\s*<\/div>/gi, "")
-          .replace(/(?:<br\s*\/?>\s*){3,}/gi, "<br><br>")
-          .replace(/^\s*(?:<br\s*\/?>\s*)+|(?:<br\s*\/?>\s*)+\s*$/gi, "");
+        // Exakt den Bildmarker und seinen Zeileninhalt entfernen;
+        // den nachfolgenden Trenner und alle übrigen Inhalte behalten.
+        description = description.substring(0, markerIndex) +
+          afterMarker.substring(lineEndIndex);
       }
+
+      // Überflüssige Leerzeilen reduzieren, ohne Inhalte zu entfernen.
+      description = description
+        .replace(/(?:<br\s*\/?>\s*){3,}/gi, "<br><br>")
+        .replace(/(?:\r?\n\s*){3,}/g, "\n\n")
+        .replace(/^\s*(?:<br\s*\/?>\s*)+|(?:<br\s*\/?>\s*)+\s*$/gi, "")
+        .trim();
 
       return {
         imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "",
-        description: description.trim()
+        description: description
       };
     }
 
