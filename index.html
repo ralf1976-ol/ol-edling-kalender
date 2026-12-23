@@ -554,6 +554,36 @@
         .trim();
     }
 
+    function extractImageFromDescription(description, separateImageUrl) {
+      let text = String(description || "");
+      let imageUrl = String(separateImageUrl || "").trim();
+
+      // Falls die Bild-URL noch in der Beschreibung steht, ebenfalls erkennen.
+      const markerIndex = text.search(/\[BILD\]/i);
+      if (markerIndex !== -1) {
+        const afterMarker = text.substring(markerIndex);
+        const anchorMatch = afterMarker.match(/<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[\s\S]*?<\/a>/i);
+        const plainMatch = afterMarker.match(/\[BILD\]\s*(https?:\/\/[^\s<>"']+)/i);
+
+        if (!imageUrl && anchorMatch) imageUrl = anchorMatch[1].trim();
+        if (!imageUrl && plainMatch) imageUrl = plainMatch[1].replace(/[),.;]+$/, "").trim();
+
+        // Nur den Marker und die dazugehörige URL entfernen, nicht den Absatz.
+        if (anchorMatch) {
+          text = text.replace(/\[BILD\]\s*<a\b[^>]*href=["']https?:\/\/[^"']+["'][^>]*>[\s\S]*?<\/a>/i, "");
+        } else if (plainMatch) {
+          text = text.replace(/\[BILD\]\s*https?:\/\/[^\s<>"']+/i, "");
+        } else {
+          text = text.replace(/\[BILD\]/i, "");
+        }
+      }
+
+      return {
+        imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "",
+        description: text.replace(/<p>\s*<\/p>/gi, "").trim()
+      };
+    }
+
     function normalizeSheetEvent(item) {
       const startDate = parseSheetDate(item["Startdatum"]);
       const endDate = parseSheetDate(item["Enddatum"]) || startDate;
@@ -561,9 +591,12 @@
 
       const startParts = dateParts(startDate);
       const endParts = dateParts(endDate);
-      const description = String(item["Beschreibung"] || "");
+      const imageData = extractImageFromDescription(
+        item["Beschreibung"] || "",
+        item["Bild-URL"] || ""
+      );
+      const description = imageData.description;
       const tender = extractTenderLink(description);
-      const imageUrl = String(item["Bild-URL"] || "").trim();
       const registrationUrl = String(item["Anmeldelink"] || "").trim();
       const meetingPointUrl = String(item["Treffpunkt-Link"] || "").trim();
 
@@ -581,7 +614,7 @@
         time: String(item["Uhrzeit"] || "").trim(),
         location: item["Ort"] || "",
         description: description,
-        imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "",
+        imageUrl: imageData.imageUrl,
         tenderLink: registrationUrl || tender.url,
         tenderLabel: registrationUrl ? "Anmeldung" : tender.label,
         meetingPointUrl: meetingPointUrl,
@@ -701,8 +734,19 @@
       const status = document.getElementById("status");
       if (!Array.isArray(events)) throw new Error("Die Tabellendaten sind keine gültige Liste.");
 
+      // Vergangene Veranstaltungen ausblenden. Mehrtägige Termine bleiben
+      // sichtbar, solange ihr letzter Veranstaltungstag heute oder später ist.
+      const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: TIME_ZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+
       allEvents = events.filter(event => {
         const title = String(event.title || "");
+        const lastEventDay = String(event.endDate || event.date || "");
+        if (!lastEventDay || lastEventDay < today) return false;
         if (/ferien[\s-]*ol/i.test(title)) return true;
         return !/ferien|unterrichtsfreie\s+tage|schulfreie\s+tage/i.test(title);
       });
