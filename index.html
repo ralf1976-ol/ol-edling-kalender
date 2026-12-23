@@ -211,6 +211,9 @@
       text-decoration: none !important;
       white-space: normal;
       line-height: 1.2;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
     }
 
     .info-button:hover {
@@ -381,6 +384,15 @@
       <select id="monthFilter" onchange="applyMonthFilter()">
         <option value="all">Alle Monate</option>
       </select>
+    </div>
+
+    <div class="calendar-subscribe" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px;">
+      <a class="info-button" href="https://calendar.google.com/calendar/u/0?cid=N2IxNDI4NWE0MGNkZjFlYjI4NjNjOGQ1YTMxODNkMGI2YzE0ZWU0NTNhZWFlYzQxODdmODE5YzkyNDhhODhmZkBncm91cC5jYWxlbmRhci5nb29nbGUuY29t" target="_blank" rel="noopener">
+        ➕ In Google Kalender abonnieren
+      </a>
+      <a class="info-button" href="webcal://calendar.google.com/calendar/ical/7b14285a40cdf1eb2863c8d5a3183d0b6c14ee453aeaec4187f819c9248a88ff@group.calendar.google.com/public/basic.ics">
+        📅 In anderem Kalender abonnieren
+      </a>
     </div>
 
     <div id="events"></div>
@@ -652,6 +664,179 @@
       renderEventList(filteredEvents);
     }
 
+
+    /************************************************************
+     * TERMIN ALS iCALENDAR-DATEI (.ICS) SPEICHERN
+     ************************************************************/
+    function icsEscape(value) {
+      return String(value || "")
+        .replace(/\\/g, "\\\\")
+        .replace(/\r\n|\r|\n/g, "\\n")
+        .replace(/,/g, "\\,")
+        .replace(/;/g, "\\;");
+    }
+
+    function icsDate(dateString) {
+      return String(dateString || "").replace(/-/g, "");
+    }
+
+    function icsDateTime(dateString, timeString) {
+      const time = String(timeString || "00:00").trim();
+      const match = time.match(/^(\d{1,2}):(\d{2})$/);
+      const hh = match ? match[1].padStart(2, "0") : "00";
+      const mm = match ? match[2] : "00";
+      return icsDate(dateString) + "T" + hh + mm + "00";
+    }
+
+    function addDaysToIsoDate(dateString, days) {
+      const parts = String(dateString || "").split("-").map(Number);
+      const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      date.setUTCDate(date.getUTCDate() + days);
+      return date.getUTCFullYear() + "-" +
+        String(date.getUTCMonth() + 1).padStart(2, "0") + "-" +
+        String(date.getUTCDate()).padStart(2, "0");
+    }
+
+    function foldIcsLine(line) {
+      // RFC 5545: Zeilen auf maximal 75 UTF-8-Bytes umbrechen.
+      const result = [];
+      let current = "";
+      let bytes = 0;
+
+      for (const char of line) {
+        const charBytes = new TextEncoder().encode(char).length;
+        if (bytes + charBytes > 73 && current) {
+          result.push(current);
+          current = " " + char;
+          bytes = 1 + charBytes;
+        } else {
+          current += char;
+          bytes += charBytes;
+        }
+      }
+      result.push(current);
+      return result.join("\r\n");
+    }
+
+    function saveEventToCalendar(eventIndex) {
+      const event = allEvents[eventIndex];
+      if (!event) {
+        alert("Der Termin konnte nicht gefunden werden.");
+        return;
+      }
+
+      const startDate = event.date;
+      const endDate = event.endDate || event.date;
+      const allDay = !String(event.time || "").trim();
+      const now = new Date();
+      const dtstamp = now.getUTCFullYear() +
+        String(now.getUTCMonth() + 1).padStart(2, "0") +
+        String(now.getUTCDate()).padStart(2, "0") + "T" +
+        String(now.getUTCHours()).padStart(2, "0") +
+        String(now.getUTCMinutes()).padStart(2, "0") +
+        String(now.getUTCSeconds()).padStart(2, "0") + "Z";
+
+      let startLine = "";
+      let endLine = "";
+
+      if (allDay) {
+        // Das Enddatum ist in der Tabelle inklusive; ICS verwendet ein exklusives Enddatum.
+        startLine = "DTSTART;VALUE=DATE:" + icsDate(startDate);
+        endLine = "DTEND;VALUE=DATE:" + icsDate(addDaysToIsoDate(endDate, 1));
+      } else {
+        startLine = "DTSTART;TZID=Europe/Berlin:" +
+          icsDateTime(startDate, event.time);
+
+        // Die Tabelle enthält aktuell nur die Startzeit.
+        // Bei eintägigen Terminen wird eine Stunde angesetzt.
+        // Bei mehrtägigen Terminen endet der Eintrag am letzten Tag um 23:59 Uhr.
+        if (endDate && endDate !== startDate) {
+          endLine = "DTEND;TZID=Europe/Berlin:" +
+            icsDateTime(endDate, "23:59");
+        } else {
+          const timeMatch = String(event.time).match(/^(\d{1,2}):(\d{2})$/);
+          const startHour = timeMatch ? Number(timeMatch[1]) : 0;
+          const startMinute = timeMatch ? Number(timeMatch[2]) : 0;
+          const endTotalMinutes = startHour * 60 + startMinute + 60;
+          const endHour = Math.floor(endTotalMinutes / 60) % 24;
+          const endMinute = endTotalMinutes % 60;
+          let endDay = startDate;
+          if (endTotalMinutes >= 1440) endDay = addDaysToIsoDate(startDate, 1);
+          endLine = "DTEND;TZID=Europe/Berlin:" +
+            icsDateTime(endDay, String(endHour).padStart(2, "0") + ":" +
+              String(endMinute).padStart(2, "0"));
+        }
+      }
+
+      const descriptionParts = [];
+      const plainDescription = stripHtml(event.description || "");
+      if (plainDescription) descriptionParts.push(plainDescription);
+      if (event.meetingPointUrl) {
+        descriptionParts.push("Treffpunkt: " + event.meetingPointUrl);
+      }
+      if (event.tenderLink) {
+        descriptionParts.push(
+          (event.tenderLabel || "Anmeldung") + ": " + event.tenderLink
+        );
+      }
+
+      const uid = "ol-edling-" + icsDate(startDate) + "-" +
+        String(event.title || "termin").toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+        + "@ol-edling.de";
+
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//OL Edling//Veranstaltungskalender//DE",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VTIMEZONE",
+        "TZID:Europe/Berlin",
+        "BEGIN:DAYLIGHT",
+        "DTSTART:19700329T020000",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        "TZNAME:CEST",
+        "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "DTSTART:19701025T030000",
+        "TZOFFSETFROM:+0200",
+        "TZOFFSETTO:+0100",
+        "TZNAME:CET",
+        "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+        "END:STANDARD",
+        "END:VTIMEZONE",
+        "BEGIN:VEVENT",
+        "UID:" + icsEscape(uid),
+        "DTSTAMP:" + dtstamp,
+        startLine,
+        endLine,
+        "SUMMARY:" + icsEscape(event.title),
+        "LOCATION:" + icsEscape(event.location),
+        "DESCRIPTION:" + icsEscape(descriptionParts.join("\n")),
+        "END:VEVENT",
+        "END:VCALENDAR"
+      ];
+
+      const icsContent = lines.map(foldIcsLine).join("\r\n") + "\r\n";
+      const blob = new Blob([icsContent], {
+        type: "text/calendar;charset=utf-8"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = (String(event.title || "OL-Termin")
+        .replace(/[\\/:*?"<>|]+/g, "-").trim() || "OL-Termin") + ".ics";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 2000);
+    }
+
     function renderEventList(events) {
       const container = document.getElementById("events");
       if (!events || events.length === 0) {
@@ -698,8 +883,10 @@
         const timeHtml = time ? '<span class="event-detail">🕙 ' + time + ' Uhr</span>' : '';
         const descriptionHtml = description
           ? '<div class="event-description">' + description + '</div>' : '';
-        const calendarButton = event.calendarLink
-          ? '<a class="info-button" href="' + escapeHtml(event.calendarLink) + '" target="_blank" rel="noopener">Termin öffnen / merken</a>' : '';
+        const calendarButton =
+          '<button type="button" class="info-button" onclick="saveEventToCalendar(' +
+          allEvents.indexOf(event) +
+          ')">📅 Termin im Kalender speichern</button>';
         const tenderButton = event.tenderLink
           ? '<a class="info-button" href="' + escapeHtml(event.tenderLink) + '" target="_blank" rel="noopener">' + escapeHtml(event.tenderLabel || "Ausschreibung") + '</a>' : '';
         const meetingPointButton = event.meetingPointUrl
