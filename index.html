@@ -185,6 +185,24 @@
       padding-left: 22px;
     }
 
+
+    .info-button {
+      display: inline-block;
+      background: #345b9b;
+      color: #fff !important;
+      padding: 8px 12px;
+      margin: 2px;
+      border-radius: 4px;
+      font-size: 12px;
+      text-decoration: none !important;
+      white-space: normal;
+      line-height: 1.3;
+    }
+
+    .info-button:hover {
+      background: #244578;
+    }
+
     .event-description a {
       color: #8dbaff;
       text-decoration: underline;
@@ -194,36 +212,6 @@
       color: #fff;
     }
 
-    .button-cell {
-      width: 165px;
-      padding: 10px 5px;
-      text-align: center;
-    }
-
-    .info-button {
-      display: inline-block;
-      background: #345b9b;
-      color: #fff !important;
-      padding: 6px 9px;
-      margin: 2px;
-      border-radius: 3px;
-      font-size: 11px;
-      text-decoration: none !important;
-      white-space: normal;
-      line-height: 1.2;
-      border: 0;
-      cursor: pointer;
-      font-family: inherit;
-    }
-
-    .info-button:hover {
-      background: #244578;
-    }
-
-    .no-link {
-      color: #aaa;
-      font-size: 12px;
-    }
 
     #status {
       padding: 15px;
@@ -351,19 +339,6 @@
         line-height: 1.6;
       }
 
-      .mobile-button-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        justify-content: flex-end;
-        margin-top: 12px;
-      }
-
-      .mobile-button-row .info-button {
-        font-size: 10px;
-        padding: 6px 8px;
-        margin: 2px;
-      }
     }
   </style>
 </head>
@@ -434,7 +409,32 @@
 
       function cleanNode(node) {
         if (node.nodeType === Node.TEXT_NODE) {
-          return escapeHtml(node.nodeValue).replace(/\r\n|\r|\n/g, "<br>");
+          const raw = String(node.nodeValue || "");
+          const urlPattern = /https?:\/\/[^\s<>"']+/gi;
+          let result = "";
+          let lastIndex = 0;
+          let match;
+
+          while ((match = urlPattern.exec(raw)) !== null) {
+            let url = match[0];
+            let trailing = "";
+            while (/[),.;!?]$/.test(url)) {
+              trailing = url.slice(-1) + trailing;
+              url = url.slice(0, -1);
+            }
+            result += escapeHtml(raw.slice(lastIndex, match.index))
+              .replace(/\r\n|\r|\n/g, "<br>");
+            if (url) {
+              result += '<a href="' + escapeHtml(url) +
+                '" target="_blank" rel="noopener noreferrer">' +
+                escapeHtml(url) + '</a>';
+            }
+            result += escapeHtml(trailing);
+            lastIndex = match.index + match[0].length;
+          }
+          result += escapeHtml(raw.slice(lastIndex))
+            .replace(/\r\n|\r|\n/g, "<br>");
+          return result;
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return "";
 
@@ -883,15 +883,7 @@
         const timeHtml = time ? '<span class="event-detail">🕙 ' + time + ' Uhr</span>' : '';
         const descriptionHtml = description
           ? '<div class="event-description">' + description + '</div>' : '';
-        const calendarButton =
-          '<button type="button" class="info-button" onclick="saveEventToCalendar(' +
-          allEvents.indexOf(event) +
-          ')">📅 Termin im Kalender speichern</button>';
-        const tenderButton = event.tenderLink
-          ? '<a class="info-button" href="' + escapeHtml(event.tenderLink) + '" target="_blank" rel="noopener">' + escapeHtml(event.tenderLabel || "Ausschreibung") + '</a>' : '';
-        const meetingPointButton = event.meetingPointUrl
-          ? '<a class="info-button" href="' + escapeHtml(event.meetingPointUrl) + '" target="_blank" rel="noopener">Treffpunkt</a>' : '';
-        const buttons = calendarButton + tenderButton + meetingPointButton;
+
         const backgroundColor = rowNumber % 2 === 0 ? "#303438" : "#25282c";
 
         html +=
@@ -899,7 +891,6 @@
             '<td class="date-cell">' + dateRangeHtml + '</td>' +
             '<td class="image-cell"><img class="event-image" src="' + eventImageUrl + '" alt="Orientierungslauf"></td>' +
             '<td class="info-cell"><strong class="event-title">' + title + '</strong>' + multiDayBadge + locationHtml + timeHtml + descriptionHtml + '</td>' +
-            '<td class="button-cell">' + (buttons || '<span class="no-link">Keine weiteren Links</span>') + '</td>' +
           '</tr></table>';
 
         html +=
@@ -910,7 +901,6 @@
               '<div class="mobile-info"><strong class="event-title">' + title + '</strong>' + multiDayBadge + locationHtml + timeHtml + '</div>' +
             '</div>' +
             (descriptionHtml ? '<div class="mobile-extra">' + descriptionHtml + '</div>' : '') +
-            (buttons ? '<div class="mobile-button-row">' + buttons + '</div>' : '') +
           '</div>';
       });
 
