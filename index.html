@@ -369,7 +369,7 @@
 
   <div id="calendar">
 
-    <h2>OL-Termine 2027</h2>
+    <h2>OL-Veranstaltungskalender</h2>
 
     <div id="status">
       Kalendertermine werden geladen ...
@@ -390,11 +390,9 @@
   <script>
     /************************************************************
      * KONFIGURATION
-     * Den Google-API-Schlüssel hier lokal eintragen.
+     * Die veröffentlichte Google-Sheets-CSV ist die Datenquelle.
      ************************************************************/
-    const API_KEY = "AIzaSyCPmok5YgsC7uWcyQen-Mz0SbB-1lfhUPE";
-    const CALENDAR_ID =
-      "7b14285a40cdf1eb2863c8d5a3183d0b6c14ee453aeaec4187f819c9248a88ff@group.calendar.google.com";
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRdJVkjdvXsrlQtpj7W-miKLAM0RNAxkxErCDdTVgoopXrLD8YCzzqUyp0q5b_S7caetfto8T_XODwB/pub?gid=0&single=true&output=csv";
     const TIME_ZONE = "Europe/Berlin";
 
     const DEFAULT_IMAGE =
@@ -452,8 +450,70 @@
       return /^-?\d{1,2}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(String(value || "").trim());
     }
 
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+          if (ch === '"' && text[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(field);
+          field = "";
+        } else if (ch === '\n') {
+          row.push(field.replace(/\r$/, ""));
+          if (row.some(value => value !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += ch;
+        }
+      }
+
+      row.push(field.replace(/\r$/, ""));
+      if (row.some(value => value !== "")) rows.push(row);
+      if (!rows.length) return [];
+
+      const headers = rows.shift().map(value => value.trim().replace(/^\uFEFF/, ""));
+      return rows.map(values => {
+        const item = {};
+        headers.forEach((header, index) => { item[header] = values[index] || ""; });
+        return item;
+      });
+    }
+
+    function parseSheetDate(value) {
+      const input = String(value || "").trim();
+      if (!input) return null;
+
+      let match = input.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+      if (match) {
+        return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 12, 0, 0);
+      }
+
+      match = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (match) {
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0);
+      }
+
+      const parsed = new Date(input);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
     function dateParts(dateValue) {
-      const date = new Date(dateValue);
+      const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
       const parts = new Intl.DateTimeFormat("en-CA", {
         timeZone: TIME_ZONE,
         year: "numeric",
@@ -467,80 +527,6 @@
         day: values.day,
         month: new Intl.DateTimeFormat("de-DE", { timeZone: TIME_ZONE, month: "short" }).format(date).toUpperCase(),
         label: values.day + "." + values.month + "." + values.year
-      };
-    }
-
-    function dateOnlyParts(dateString) {
-      const parts = String(dateString || "").split("-");
-      const year = Number(parts[0]);
-      const month = Number(parts[1]);
-      const day = Number(parts[2]);
-      const date = new Date(Date.UTC(year, month - 1, day));
-      const previousDay = new Date(date.getTime() - 86400000);
-      const endDay = String(previousDay.getUTCDate()).padStart(2, "0");
-      const endMonthNumber = String(previousDay.getUTCMonth() + 1).padStart(2, "0");
-      const endYear = previousDay.getUTCFullYear();
-      return {
-        start: {
-          date: dateString,
-          day: String(day).padStart(2, "0"),
-          month: new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(date).toUpperCase(),
-          label: String(day).padStart(2, "0") + "." + String(month).padStart(2, "0") + "." + year
-        },
-        previousEnd: {
-          date: endYear + "-" + endMonthNumber + "-" + endDay,
-          day: endDay,
-          month: new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(previousDay).toUpperCase(),
-          label: endDay + "." + endMonthNumber + "." + endYear
-        }
-      };
-    }
-
-    function extractEventImage(originalDescription) {
-      let description = String(originalDescription || "");
-      let imageUrl = "";
-
-      // Nur die Zeile mit [BILD] entfernen. Andere Texte und Links,
-      // auch innerhalb desselben HTML-Absatzes, bleiben erhalten.
-      const markerRegex = /\[BILD\]/i;
-      const markerMatch = markerRegex.exec(description);
-
-      if (markerMatch) {
-        const markerIndex = markerMatch.index;
-        const afterMarker = description.substring(markerIndex);
-
-        // Die Bildzeile endet am nächsten HTML-Zeilen-/Absatzende
-        // oder an einem normalen Zeilenumbruch.
-        const lineEndMatch = /<br\s*\/?>|<\/p\s*>|<\/div\s*>|\r?\n/i.exec(afterMarker);
-        const lineEndIndex = lineEndMatch ? lineEndMatch.index : afterMarker.length;
-        const imageLine = afterMarker.substring(0, lineEndIndex);
-
-        // Bildadresse kann als anklickbarer HTML-Link oder als Klartext vorliegen.
-        const anchorMatch = imageLine.match(/<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>/i);
-        const plainMatch = imageLine.match(/https?:\/\/[^\s<>"']+/i);
-
-        if (anchorMatch) {
-          imageUrl = anchorMatch[1].trim();
-        } else if (plainMatch) {
-          imageUrl = plainMatch[0].replace(/[),.;]+$/, "").trim();
-        }
-
-        // Exakt den Bildmarker und seinen Zeileninhalt entfernen;
-        // den nachfolgenden Trenner und alle übrigen Inhalte behalten.
-        description = description.substring(0, markerIndex) +
-          afterMarker.substring(lineEndIndex);
-      }
-
-      // Überflüssige Leerzeilen reduzieren, ohne Inhalte zu entfernen.
-      description = description
-        .replace(/(?:<br\s*\/?>\s*){3,}/gi, "<br><br>")
-        .replace(/(?:\r?\n\s*){3,}/g, "\n\n")
-        .replace(/^\s*(?:<br\s*\/?>\s*)+|(?:<br\s*\/?>\s*)+\s*$/gi, "")
-        .trim();
-
-      return {
-        imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "",
-        description: description
       };
     }
 
@@ -568,41 +554,21 @@
         .trim();
     }
 
-    function normalizeGoogleEvent(item) {
-      if (!item || !item.start || !item.end) return null;
+    function normalizeSheetEvent(item) {
+      const startDate = parseSheetDate(item["Startdatum"]);
+      const endDate = parseSheetDate(item["Enddatum"]) || startDate;
+      if (!startDate) return null;
 
-      const allDay = Boolean(item.start.date);
-      let startParts;
-      let endParts;
-      let time = "";
-
-      if (allDay) {
-        const startAndEnd = dateOnlyParts(item.start.date);
-        const endAndEnd = dateOnlyParts(item.end.date);
-        startParts = startAndEnd.start;
-        // Google Calendar API liefert das Enddatum ganztägiger Termine exklusiv.
-        const endExclusive = new Date(item.end.date + "T00:00:00Z");
-        const lastIncluded = new Date(endExclusive.getTime() - 86400000);
-        const endDateString = lastIncluded.toISOString().slice(0, 10);
-        endParts = dateOnlyParts(endDateString).start;
-      } else {
-        const startDate = new Date(item.start.dateTime);
-        const endDate = new Date(new Date(item.end.dateTime).getTime() - 1);
-        startParts = dateParts(startDate);
-        endParts = dateParts(endDate);
-        time = new Intl.DateTimeFormat("de-DE", {
-          timeZone: TIME_ZONE,
-          hour: "2-digit",
-          minute: "2-digit",
-          hourCycle: "h23"
-        }).format(startDate);
-      }
-
-      const imageData = extractEventImage(item.description || "");
-      const tender = extractTenderLink(imageData.description);
+      const startParts = dateParts(startDate);
+      const endParts = dateParts(endDate);
+      const description = String(item["Beschreibung"] || "");
+      const tender = extractTenderLink(description);
+      const imageUrl = String(item["Bild-URL"] || "").trim();
+      const registrationUrl = String(item["Anmeldelink"] || "").trim();
+      const meetingPointUrl = String(item["Treffpunkt-Link"] || "").trim();
 
       return {
-        title: item.summary || "Ohne Titel",
+        title: item["Titel"] || "Ohne Titel",
         date: startParts.date,
         endDate: endParts.date,
         dateLabel: startParts.label,
@@ -612,14 +578,15 @@
         endDay: endParts.day,
         endMonth: endParts.month,
         multiDay: startParts.date !== endParts.date,
-        time: time,
-        location: item.location || "",
-        description: imageData.description,
-        imageUrl: imageData.imageUrl,
-        tenderLink: tender.url,
-        tenderLabel: tender.label,
-        calendarLink: item.htmlLink || "",
-        allDay: allDay
+        time: String(item["Uhrzeit"] || "").trim(),
+        location: item["Ort"] || "",
+        description: description,
+        imageUrl: /^https?:\/\//i.test(imageUrl) ? imageUrl : "",
+        tenderLink: registrationUrl || tender.url,
+        tenderLabel: registrationUrl ? "Anmeldung" : tender.label,
+        meetingPointUrl: meetingPointUrl,
+        calendarLink: String(item["Kalender-Link"] || "").trim(),
+        allDay: !String(item["Uhrzeit"] || "").trim()
       };
     }
 
@@ -702,7 +669,9 @@
           ? '<a class="info-button" href="' + escapeHtml(event.calendarLink) + '" target="_blank" rel="noopener">Termin öffnen / merken</a>' : '';
         const tenderButton = event.tenderLink
           ? '<a class="info-button" href="' + escapeHtml(event.tenderLink) + '" target="_blank" rel="noopener">' + escapeHtml(event.tenderLabel || "Ausschreibung") + '</a>' : '';
-        const buttons = calendarButton + tenderButton;
+        const meetingPointButton = event.meetingPointUrl
+          ? '<a class="info-button" href="' + escapeHtml(event.meetingPointUrl) + '" target="_blank" rel="noopener">Treffpunkt</a>' : '';
+        const buttons = calendarButton + tenderButton + meetingPointButton;
         const backgroundColor = rowNumber % 2 === 0 ? "#303438" : "#25282c";
 
         html +=
@@ -730,7 +699,7 @@
 
     function renderEvents(events) {
       const status = document.getElementById("status");
-      if (!Array.isArray(events)) throw new Error("Die Kalenderdaten sind keine gültige Liste.");
+      if (!Array.isArray(events)) throw new Error("Die Tabellendaten sind keine gültige Liste.");
 
       allEvents = events.filter(event => {
         const title = String(event.title || "");
@@ -745,45 +714,13 @@
     }
 
     async function fetchCalendarEvents() {
-      if (!API_KEY || API_KEY === "HIER_DEINEN_GOOGLE_API_SCHLUESSEL_EINTRAGEN") {
-        throw new Error("Bitte zuerst den Google-API-Schlüssel oben im Script eintragen.");
+      const response = await fetch(SHEET_CSV_URL, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("Google-Tabelle konnte nicht geladen werden (HTTP " + response.status + ").");
       }
-
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(start);
-      end.setMonth(end.getMonth() + 18);
-
-      let pageToken = "";
-      const items = [];
-      do {
-        const params = new URLSearchParams({
-          key: API_KEY,
-          timeMin: start.toISOString(),
-          timeMax: end.toISOString(),
-          maxResults: "2500",
-          singleEvents: "true",
-          orderBy: "startTime"
-        });
-        if (pageToken) params.set("pageToken", pageToken);
-
-        const endpoint = "https://www.googleapis.com/calendar/v3/calendars/" +
-          encodeURIComponent(CALENDAR_ID) + "/events?" + params.toString();
-        const response = await fetch(endpoint);
-        const data = await response.json();
-
-        if (!response.ok) {
-          const message = data && data.error && data.error.message
-            ? data.error.message
-            : "HTTP-Fehler " + response.status;
-          throw new Error("Google Calendar API: " + message);
-        }
-
-        items.push(...(data.items || []));
-        pageToken = data.nextPageToken || "";
-      } while (pageToken);
-
-      return items.map(normalizeGoogleEvent).filter(Boolean);
+      const csvText = await response.text();
+      if (!csvText || !csvText.trim()) throw new Error("Die veröffentlichte Tabelle ist leer.");
+      return parseCsv(csvText).map(normalizeSheetEvent).filter(Boolean);
     }
 
     async function loadCalendar() {
